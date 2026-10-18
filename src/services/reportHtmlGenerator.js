@@ -2,7 +2,9 @@
  * 첨삭 기록을 새 창(새 탭)에서 바로 열람하고 인쇄할 수 있는 독립 HTML 문서 생성기
  */
 
+import { normalizeFeedback, getStudentText } from './feedbackPolicy';
 import { generateFullProofreadTokens, formatTextToWongojiRows } from './proofreadingEngine';
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 export function openRecordInNewWindow(item) {
   const newWin = window.open('', '_blank');
@@ -13,13 +15,20 @@ export function openRecordInNewWindow(item) {
 
   const date = new Date(item.createdAt);
   const formattedDate = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 ${date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`;
-  const feedback = item.feedback || {};
+  const rawFeedback = item.feedback || {};
+  const originalEssay = item.essayText || '';
+  const studentText = getStudentText(rawFeedback, originalEssay);
+  const feedback = normalizeFeedback(rawFeedback, originalEssay);
+  for (const field of ['stamp', 'overallPraise', 'keyAdvice']) feedback[field] = escapeHtml(feedback[field]);
+  feedback.sentenceCorrections = feedback.sentenceCorrections.map(card => Object.fromEntries(Object.entries(card).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value])));
+  for (const score of Object.values(feedback.score7)) score.comment = escapeHtml(score.comment);
+  item = { ...item, essayText: escapeHtml(originalEssay), title: escapeHtml(item.title), studentName: escapeHtml(item.studentName), grade: escapeHtml(item.grade) };
   const score7 = feedback.score7 || {};
   const corrections = feedback.sentenceCorrections || [];
   const stamp = feedback.stamp || '참 잘했어요';
 
   // 원글 교정 부호 토큰 및 HTML 생성
-  const tokenLines = generateFullProofreadTokens(item.essayText || '', corrections);
+  const tokenLines = generateFullProofreadTokens(originalEssay, []);
   let proofreadTokensHtml = '';
   for (let lineIdx = 0; lineIdx < tokenLines.length; lineIdx++) {
     const line = tokenLines[lineIdx];
@@ -29,7 +38,7 @@ export function openRecordInNewWindow(item) {
       if (tok.type === 'newline') {
         lineHtml += '<div style="height:12px;width:100%;"></div>';
       } else if (tok.type === 'text') {
-        lineHtml += `<span>${tok.text}</span>`;
+        lineHtml += `<span>${escapeHtml(tok.text)}</span>`;
       } else if (tok.type === 'space_insert') {
         lineHtml += `<span style="display:inline-block;vertical-align:baseline;margin:0 2px;"><span style="display:inline-flex;padding:1px 4px;border-radius:4px;font-weight:900;color:#e11d48;background:#ffe4e6;border:1px solid #fda4af;font-size:11px;line-height:1;">∨</span></span>`;
       } else if (tok.type === 'space_delete') {
@@ -48,7 +57,7 @@ export function openRecordInNewWindow(item) {
   }
 
   // 원고지 행 단위 전체 모범 글 매핑 (20자 1줄)
-  const polishedText = feedback.finalPolishedEssay || item.essayText || '';
+  const polishedText = studentText;
   const wongojiRows = formatTextToWongojiRows(polishedText);
   let wongojiRowsHtml = '';
   for (let rIdx = 0; rIdx < wongojiRows.length; rIdx++) {
@@ -58,7 +67,7 @@ export function openRecordInNewWindow(item) {
       const cell = row[cIdx];
       const isSpace = cell.type === 'space';
       const isIndent = cell.type === 'indent';
-      const cellContent = cell.char || (isSpace ? '<span style="color:#fda4af;font-size:10px;font-weight:bold;">∨</span>' : isIndent ? '<span style="color:#d97706;font-size:8px;">들임</span>' : '');
+      const cellContent = (cell.char ? escapeHtml(cell.char) : '') || (isSpace ? '<span style="color:#fda4af;font-size:10px;font-weight:bold;">∨</span>' : isIndent ? '<span style="color:#d97706;font-size:8px;">들임</span>' : '');
       rowCellsHtml += `<div class="wongoji-cell" style="aspect-ratio:1/1;background:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;position:relative;">${cellContent}</div>`;
     }
     wongojiRowsHtml += `<div style="display:grid;grid-template-columns:repeat(20, minmax(0, 1fr));gap:1px;background:#ef4444;page-break-inside:avoid;break-inside:avoid;">${rowCellsHtml}</div>`;
@@ -404,11 +413,11 @@ export function openRecordInNewWindow(item) {
       <div class="score-grid">
         ${[
           { key: 'subjectPredicate', name: '1. 주술 호응' },
-          { key: 'noRepetition', name: '2. 반복 줄이기' },
-          { key: 'writtenStyle', name: '3. 글말(문어체)' },
-          { key: 'subjectObject', name: '4. 주어·목적어' },
+          { key: 'noRepetition', name: '2. 반복의 쓰임' },
+          { key: 'writtenStyle', name: '3. 나다운 말투' },
+          { key: 'subjectObject', name: '4. 뜻의 전달' },
           { key: 'trickyKorean', name: '5. 헷갈리는 우리말' },
-          { key: 'splitLongSentence', name: '6. 긴 문장 자르기' },
+          { key: 'splitLongSentence', name: '6. 문장 호흡' },
           { key: 'spacing', name: '7. 또박 띄어쓰기' }
         ].map(cat => {
           const sc = score7[cat.key] || { status: '좋아요', comment: '양호함' };
@@ -426,10 +435,10 @@ export function openRecordInNewWindow(item) {
       </div>
 
       <!-- 원글 교정 부호(수정 기호) 첨삭본 -->
-      <h2 class="section-title">✏️ 원글 교정 부호(수정 기호) 첨삭본</h2>
+      <h2 class="section-title">✏️ 내 원문 살펴보기</h2>
       <div style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:16px;padding:18px;margin-bottom:30px;line-height:2.8rem;font-size:14px;box-shadow:0 2px 4px rgba(0,0,0,0.02);break-inside:avoid;page-break-inside:avoid;">
         <div style="font-size:11.5px;color:#e11d48;font-weight:bold;margin-bottom:10px;border-bottom:1px solid #f1f5f9;padding-bottom:6px;">
-          * 국어 표준 교정 기호: ∨ 띄어 쓸 때 · ⌒ 붙여 쓸 때 · ⚬ 한 글자 고침 · └─┘ 여러 글자 고침 · ∨ 끼워 넣음
+          질문과 힌트를 읽고 내 어휘와 말투를 간직하며 직접 고쳐 써 보세요.
         </div>
         ${proofreadTokensHtml}
       </div>
@@ -439,36 +448,36 @@ export function openRecordInNewWindow(item) {
       <div class="diff-list">
         ${corrections.map((c, i) => `
           <div class="diff-card">
-            <span class="diff-badge">#${i + 1} ${c.category || '문장 교정'}</span>
+            <span class="diff-badge">${c.kind === 'required' ? '필수 문법 교정' : '선택 표현 제안 · 그대로 두어도 좋아요'} #${i + 1} ${c.category || '문장 교정'}</span>
             <div class="diff-line">
-              <span class="diff-tag orig">원래 문장 ❌</span>
-              <span class="orig-text">${c.original}</span>
+              <span class="diff-tag orig">내 표현</span>
+              <span>${c.original}</span>
             </div>
             <div class="diff-line">
-              <span class="diff-tag corr">고친 문장 ⭕</span>
-              <span class="corr-text">${c.corrected}</span>
+              <span class="diff-tag corr">생각해 볼 질문</span>
+              <span>${c.question}</span>
             </div>
-            ${c.teacherTip ? `<div class="tip-box">💡 <strong>우현글쌤의 꿀팁:</strong> ${c.teacherTip}</div>` : ''}
+            <div class="tip-box">💡 힌트: ${c.hint}<br>이유: ${c.reason}</div><p style="border-bottom:1px solid #cbd5e1;padding:18px 0;">내가 고쳐 쓸 문장:</p>
           </div>
         `).join('')}
       </div>
 
       <!-- 원본 글 vs 최종 완성본 비교 -->
-      <h2 class="section-title">📖 원본 글과 교정 완성본 비교</h2>
+      <h2 class="section-title">📖 내 원문과 내가 저장한 글</h2>
       <div class="essays-comparison">
         <div>
           <h3 style="font-size:14px; font-weight:bold; margin-bottom:8px; color:#64748b;">[학생이 쓴 원래 글]</h3>
           <div class="essay-box">${item.essayText}</div>
         </div>
         <div>
-          <h3 style="font-size:14px; font-weight:bold; margin-bottom:8px; color:#2563eb;">[7대 기준으로 다듬어진 완성본]</h3>
-          <div class="essay-box final">${polishedText}</div>
+          <h3 style="font-size:14px; font-weight:bold; margin-bottom:8px; color:#2563eb;">[내 원문 또는 내가 직접 고쳐 저장한 글]</h3>
+          <div class="essay-box final">${escapeHtml(polishedText)}</div>
         </div>
       </div>
 
       <!-- 원고지 바른 글쓰기 양식 (전체 글자수 동적 반영) -->
       <h2 class="section-title page-break">📝 원고지 바른 글쓰기 양식 (총 ${wongojiRows.length}줄 · ${wongojiRows.length * 20}칸)</h2>
-      <p style="font-size:12px;color:#64748b;margin-bottom:12px;">모범 글의 띄어쓰기(∨)와 문단 들여쓰기 규정에 맞추어 전체 글을 원고지에 배치하였습니다. 보고 따라 쓰며 연습해보세요.</p>
+      <p style="font-size:12px;color:#64748b;margin-bottom:12px;">내가 쓴 글을 원고지에 배치했어요. 원문에는 오류가 남아 있을 수 있어요. 힌트를 읽고 스스로 고쳐 써 보세요.</p>
       <div class="wongoji-container" style="border:2px solid #ef4444;background:#ef4444;padding:2px;border-radius:12px;display:flex;flex-direction:column;gap:1px;">
         ${wongojiRowsHtml}
       </div>

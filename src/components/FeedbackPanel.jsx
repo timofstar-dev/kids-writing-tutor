@@ -3,21 +3,18 @@ import {
   Sparkles, 
   Award, 
   CheckCircle2, 
-  AlertCircle, 
   Copy, 
   Check, 
   Printer, 
   Grid, 
   FileText, 
-  ArrowRight, 
   Lightbulb, 
-  Heart,
   BookOpen,
-  HelpCircle,
   TrendingUp,
-  Bookmark,
   PenTool
 } from 'lucide-react';
+import RevisionCard from './RevisionCard';
+import { normalizeFeedback, getStudentText, getRequiredCorrections } from '../services/feedbackPolicy';
 import confetti from 'canvas-confetti';
 import ProofreadTextViewer from './ProofreadTextViewer';
 import { generateFullProofreadTokens, formatTextToWongojiRows } from '../services/proofreadingEngine';
@@ -29,13 +26,26 @@ export default function FeedbackPanel({
   studentName = '',
   essayTitle = '',
   onOpenRulesModal,
-  onComplete
+  onComplete,
+  onSaveRevision
 }) {
-  const [activeViewTab, setActiveViewTab] = useState('proofread'); // 'proofread' | 'diff' | 'wongoji' | 'clean' | 'print'
+  const [activeViewTab, setActiveViewTab] = useState('diff'); // 'proofread' | 'diff' | 'wongoji' | 'clean' | 'print'
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('전체');
   const [copied, setCopied] = useState(false);
   const [showSpaceGuide, setShowSpaceGuide] = useState(true);
   const [includeWongojiInPrint, setIncludeWongojiInPrint] = useState(true);
+
+  const [showGrammarExamples, setShowGrammarExamples] = useState(false);
+  const [revisionDraft, setRevisionDraft] = useState(() => getStudentText(feedback, originalText));
+  const [saveMessage, setSaveMessage] = useState('');
+  const [isSavingRevision, setIsSavingRevision] = useState(false);
+  useEffect(() => {
+    // 보관함에서 불러온 다른 원문/수정본을 입력창에 동기화한다.
+    // eslint-disable-next-line react/set-state-in-effect
+    setRevisionDraft(getStudentText(feedback, originalText));
+    setShowGrammarExamples(false);
+    setSaveMessage('');
+  }, [feedback, originalText]);
 
   // 첨삭 완료 시 기분 좋은 축하 콘페티 효과 발생
   useEffect(() => {
@@ -48,20 +58,19 @@ export default function FeedbackPanel({
     }
   }, [feedback]);
 
-  if (!feedback) return null;
-
   const { 
     stamp = '참 잘했어요', 
     score7 = {}, 
     overallPraise = '', 
     keyAdvice = '', 
-    sentenceCorrections = [], 
-    finalPolishedEssay = '' 
-  } = feedback;
+    sentenceCorrections = []
+  } = normalizeFeedback(feedback, originalText);
+  const studentText = getStudentText(feedback, originalText);
+  const requiredCorrections = getRequiredCorrections({ sentenceCorrections });
 
   // 클립보드 복사
   const handleCopyClean = () => {
-    navigator.clipboard.writeText(finalPolishedEssay);
+    navigator.clipboard.writeText(studentText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -69,11 +78,11 @@ export default function FeedbackPanel({
   // 7대 항목 한글 레이블 및 아이콘 매핑
   const CRITERIA_MAP = [
     { key: 'subjectPredicate', name: '1. 주술 호응', icon: '🎯', desc: '주어와 서술어의 짝' },
-    { key: 'noRepetition', name: '2. 반복 줄이기', icon: '🔄', desc: '같은 낱말/접속어 중복' },
-    { key: 'writtenStyle', name: '3. 글말(문어체)', icon: '💬', desc: '말하듯 쓴 구어체 교정' },
-    { key: 'subjectObject', name: '4. 주어·목적어', icon: '🔍', desc: '누락된 문장 성분 보충' },
+    { key: 'noRepetition', name: '2. 반복의 쓰임', icon: '🔄', desc: '강조와 리듬을 살리는 반복' },
+    { key: 'writtenStyle', name: '3. 나다운 말투', icon: '💬', desc: '어휘·비유·구어체의 의도 존중' },
+    { key: 'subjectObject', name: '4. 뜻의 전달', icon: '🔍', desc: '문맥 속에서 뜻이 잘 전해지는지' },
     { key: 'trickyKorean', name: '5. 헷갈리는 우리말', icon: '💡', desc: '돼/되, 의/에, 낫다/낳다 등' },
-    { key: 'splitLongSentence', name: '6. 긴 문장 자르기', icon: '✂️', desc: '숨찬 만연체 분할' },
+    { key: 'splitLongSentence', name: '6. 문장 호흡', icon: '✂️', desc: '내 문장의 리듬을 소리 내어 읽기' },
     { key: 'spacing', name: '7. 또박 띄어쓰기', icon: '✏️', desc: '조사/의존명사 바른 띄어쓰기' },
   ];
 
@@ -87,8 +96,8 @@ export default function FeedbackPanel({
 
   // 인쇄용 원글 교정 부호 토큰 계산
   const proofreadTokens = useMemo(() => {
-    return generateFullProofreadTokens(originalText, sentenceCorrections);
-  }, [originalText, sentenceCorrections]);
+    return generateFullProofreadTokens(originalText, []);
+  }, [originalText]);
 
   // 인쇄 전용 교정 부호 토큰 렌더러
   const renderPrintToken = (tok, lineIdx, tokIdx) => {
@@ -185,8 +194,8 @@ export default function FeedbackPanel({
 
   // 원고지 행(Row) 단위 전체 글 매핑 (20자 1줄)
   const wongojiRows = useMemo(() => {
-    return formatTextToWongojiRows(finalPolishedEssay);
-  }, [finalPolishedEssay]);
+    return formatTextToWongojiRows(studentText);
+  }, [studentText]);
   const totalWongojiCells = wongojiRows.length * 20;
 
   // 원고지 전체 내용 격자 뷰
@@ -205,7 +214,7 @@ export default function FeedbackPanel({
               </h3>
             </div>
             <p className="text-xs text-slate-600 mt-1">
-              완성된 모범 글의 <strong>전체 내용</strong>이 원고지 작성 규칙(새 문단 1칸 들여쓰기, 낱말 사이 띄어쓰기, 문장부호 표기)에 맞춰 모두 배치되었습니다. 보고 띄어쓰기를 익히며 바르게 써보세요.
+              내가 쓴 글의 <strong>전체 내용</strong>이 원고지 작성 규칙(새 문단 1칸 들여쓰기, 낱말 사이 띄어쓰기, 문장부호 표기)에 맞춰 모두 배치되었습니다. 보고 띄어쓰기를 익히며 바르게 써보세요.
             </p>
           </div>
 
@@ -298,12 +307,14 @@ export default function FeedbackPanel({
             </span>
           </div>
           <span className="font-semibold text-slate-600">
-            총 글자수(공백 포함): {finalPolishedEssay.length}자
+            총 글자수(공백 포함): {studentText.length}자
           </span>
         </div>
       </div>
     );
   };
+
+  if (!feedback) return null;
 
   return (
     <div className="space-y-6">
@@ -355,6 +366,21 @@ export default function FeedbackPanel({
         </div>
       </div>
 
+      <section className="no-print bg-white p-6 rounded-2xl border space-y-3">
+        <h3 className="font-bold">질문과 힌트를 읽고 내 목소리로 고쳐 써요</h3>
+        <p className="text-sm">필수 문법 교정 {requiredCorrections.length}개 · 선택 표현 제안 {sentenceCorrections.length - requiredCorrections.length}개. 선택 제안은 그대로 두어도 좋아요. 고친 까닭을 선생님에게 설명해 보세요.</p>
+        <label htmlFor="student-revision" className="block font-semibold">내가 직접 고친 글</label>
+        <textarea id="student-revision" className="w-full min-h-48 border rounded-xl p-3" disabled={isSavingRevision} value={revisionDraft} onChange={e => { setRevisionDraft(e.target.value); setSaveMessage('아직 저장하지 않은 수정이 있어요.'); }} />
+        <button type="button" className="px-4 py-2 bg-indigo-600 text-white rounded-xl" disabled={!onSaveRevision || isSavingRevision} onClick={async () => {
+          setIsSavingRevision(true);
+          try { await onSaveRevision(revisionDraft); setSaveMessage('내가 고친 글을 보관함에 저장했어요.'); }
+          catch { setSaveMessage('저장하지 못했어요. 입력한 글을 복사해 두고 다시 저장해 주세요.'); }
+          finally { setIsSavingRevision(false); }
+        }}>내 수정본 저장</button>
+        <p role="status">{saveMessage}</p>
+        <p className="text-xs">저장한 글이 복사·인쇄·원고지에 표시됩니다. 처음에는 내 원문이 표시됩니다.</p>
+      </section>
+
       {/* 2. 7대 핵심 기준 정밀 진단표 (화면 전용) */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 no-print">
         <div className="flex items-center justify-between mb-4">
@@ -363,7 +389,7 @@ export default function FeedbackPanel({
             <span>7대 글쓰기 핵심 기준 진단표</span>
           </h3>
           <span className="text-xs text-slate-400 font-medium">
-            초등 교육과정 국어 글쓰기 평가 기준
+            스스로 살펴보는 글쓰기 관찰 기준
           </span>
         </div>
 
@@ -463,7 +489,7 @@ export default function FeedbackPanel({
               }`}
             >
               <Sparkles className="w-4 h-4 text-indigo-500" />
-              <span>최종 완성본 읽기</span>
+              <span>내가 쓴 글 읽기</span>
             </button>
 
             <button
@@ -493,10 +519,10 @@ export default function FeedbackPanel({
             <button
               onClick={handleCopyClean}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
-              title="완성본 텍스트 복사"
+              title="저장한 내 글 복사"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? '복사 완료!' : '완성본 복사'}</span>
+              <span>{copied ? '복사 완료!' : '내 글 복사'}</span>
             </button>
 
             <button
@@ -511,12 +537,15 @@ export default function FeedbackPanel({
 
         {/* 탭 0: 원글 교정 부호(수정 기호) 첨삭 뷰어 */}
         {activeViewTab === 'proofread' && (
+          <div>
+            <label className="block mb-4 text-sm"><input type="checkbox" checked={showGrammarExamples} onChange={e => setShowGrammarExamples(e.target.checked)} /> 먼저 스스로 고쳐본 뒤 필수 문법 교정 예시 보기 (선택 표현 제외)</label>
           <ProofreadTextViewer
             originalText={originalText}
-            sentenceCorrections={sentenceCorrections}
+            sentenceCorrections={showGrammarExamples ? requiredCorrections : []}
             essayTitle={essayTitle}
             studentName={studentName}
           />
+          </div>
         )}
 
         {/* 탭 1: 문장별 1:1 첨삭 대조표 (화면용) */}
@@ -543,57 +572,11 @@ export default function FeedbackPanel({
 
             {filteredCorrections.length === 0 ? (
               <div className="py-12 text-center text-slate-400 text-sm">
-                선택한 항목의 교정 문장이 없습니다.
+                선택한 항목에 제안이 없어요. 내 표현을 그대로 간직해도 좋아요.
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredCorrections.map((item, idx) => (
-                  <div 
-                    key={idx} 
-                    className="p-4 sm:p-5 rounded-2xl border-2 border-slate-200 bg-slate-50/50 hover:bg-white hover:border-amber-300 shadow-xs transition-all space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1 text-xs font-black bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-lg border border-amber-300/70">
-                        <Bookmark className="w-3 h-3 text-amber-600" />
-                        {item.category || '문장 다듬기'}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        문장 #{idx + 1}
-                      </span>
-                    </div>
-
-                    {/* 원래 문장 */}
-                    <div className="flex items-start gap-2 text-xs sm:text-sm bg-rose-50/70 border border-rose-200/80 p-2.5 sm:p-3 rounded-xl">
-                      <span className="shrink-0 bg-rose-200 text-rose-800 font-bold px-1.5 py-0.5 rounded text-[11px]">
-                        원래 글 ❌
-                      </span>
-                      <p className="text-slate-700 leading-relaxed font-medium break-keep">
-                        {item.original}
-                      </p>
-                    </div>
-
-                    {/* 다듬은 문장 */}
-                    <div className="flex items-start gap-2 text-xs sm:text-sm bg-emerald-50/80 border border-emerald-200/80 p-2.5 sm:p-3 rounded-xl">
-                      <span className="shrink-0 bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.5 rounded text-[11px]">
-                        고친 글 ⭕
-                      </span>
-                      <p className="text-slate-900 leading-relaxed font-bold break-keep">
-                        {item.corrected}
-                      </p>
-                    </div>
-
-                    {/* 선생님의 친절한 설명 말풍선 */}
-                    {item.teacherTip && (
-                      <div className="bg-amber-50/80 border-l-4 border-amber-400 p-2.5 sm:p-3 rounded-r-xl text-xs text-amber-950 flex items-start gap-2 leading-relaxed">
-                        <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                        <div className="break-keep">
-                          <strong className="text-amber-800">우현글쌤의 다정한 조언:</strong> {item.teacherTip}
-                        </div>
-                      </div>
-                    )}
-
-                  </div>
-                ))}
+                {filteredCorrections.map((item, idx) => <RevisionCard key={idx} item={item} />)}
               </div>
             )}
 
@@ -604,12 +587,12 @@ export default function FeedbackPanel({
         {activeViewTab === 'clean' && (
           <div className="space-y-4">
             <div className="bg-slate-50 p-6 rounded-2xl border-2 border-indigo-100 text-slate-800 leading-loose text-base font-medium whitespace-pre-line shadow-inner">
-              {finalPolishedEssay}
+              {studentText}
             </div>
             <div className="flex items-center justify-between text-xs text-slate-400 px-2">
-              <span>공백 포함 {finalPolishedEssay.length}자</span>
+              <span>공백 포함 {studentText.length}자</span>
               <span className="text-indigo-600 font-semibold">
-                ✨ 7대 기준으로 단정하고 매끄럽게 완성된 글입니다.
+                내 원문 또는 내가 직접 고쳐 저장한 글입니다.
               </span>
             </div>
           </div>
@@ -628,11 +611,12 @@ export default function FeedbackPanel({
       <div className="flex justify-center pt-4 pb-8 no-print">
         <button
           onClick={onComplete}
+          disabled={isSavingRevision || revisionDraft !== studentText}
           className="group relative inline-flex items-center justify-center gap-2 px-8 py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-full text-base sm:text-lg font-black transition-all hover:scale-105 hover:shadow-xl shadow-md overflow-hidden"
         >
           <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out rounded-full" />
           <CheckCircle2 className="w-6 h-6 relative z-10" />
-          <span className="relative z-10">첨삭 완료하고 처음으로 가기</span>
+          <span className="relative z-10">{revisionDraft !== studentText ? '내 수정본을 저장한 뒤 완료해요' : '첨삭 완료하고 처음으로 가기'}</span>
         </button>
       </div>
 
@@ -700,9 +684,9 @@ export default function FeedbackPanel({
                 );
               })}
               <div className="border border-slate-200 rounded-lg p-1.5 bg-slate-50 flex items-center justify-between">
-                <span className="font-bold text-slate-700">총 교정 문장</span>
+                <span className="font-bold text-slate-700">학습 카드</span>
                 <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-slate-700 text-white shrink-0">
-                  {sentenceCorrections.length}문장 완료
+                  {sentenceCorrections.length}개 질문
                 </span>
               </div>
             </div>
@@ -712,11 +696,11 @@ export default function FeedbackPanel({
           <div className="border border-slate-300 rounded-xl p-2.5 bg-white mb-2.5 print-avoid-break break-inside-avoid shadow-2xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-1 mb-1.5">
               <h2 className="font-bold text-xs text-slate-900 flex items-center gap-1">
-                <span>✏️ 원글 교정 부호(수정 기호) 첨삭본</span>
-                <span className="text-[10px] text-slate-500 font-normal">(학생 원본 글에 직접 표시된 교정 기호)</span>
+                <span>✏️ 내 원문 살펴보기</span>
+                <span className="text-[10px] text-slate-500 font-normal">(내 어휘와 말투를 간직하며 읽어 보세요)</span>
               </h2>
               <span className="text-[9.5px] text-rose-700 font-bold">
-                * ∨ 띄어 쓸 때 · ⌒ 붙여 쓸 때 · ⚬ 한 글자 고침 · └─┘ 여러 글자 고침 · ∨ 끼워 넣음
+                질문과 힌트를 읽고 아래 빈칸에 직접 고쳐 써 보세요.
               </span>
             </div>
 
@@ -737,95 +721,50 @@ export default function FeedbackPanel({
                 <span className="text-[10px] text-slate-500 font-normal">({sentenceCorrections.length}개 교정 내용)</span>
               </h2>
               <span className="text-[10px] text-amber-800 font-medium">
-                원래 문장 ❌ 과 고친 문장 ⭕ 을 비교하며 읽어보세요!
+                필수 교정과 선택 제안을 구분하고 질문에 답해 보세요.
               </span>
             </div>
 
             <div className="space-y-1.5">
-              {sentenceCorrections.map((item, idx) => (
-                <div 
-                  key={idx} 
-                  className="p-2 rounded-xl border border-slate-200 bg-slate-50/40 space-y-1 print-avoid-break break-inside-avoid"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1 text-[9.5px] font-black bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded border border-amber-300/70">
-                      <Bookmark className="w-2.5 h-2.5 text-amber-600" />
-                      {item.category || '문장 다듬기'}
-                    </span>
-                    <span className="text-[9.5px] text-slate-400 font-medium">
-                      문장 #{idx + 1}
-                    </span>
-                  </div>
-
-                  {/* 원래 문장 */}
-                  <div className="flex items-start gap-1.5 text-[10.5px] bg-rose-50/70 border border-rose-200/80 p-1.5 rounded-lg">
-                    <span className="shrink-0 bg-rose-200 text-rose-800 font-bold px-1.5 py-0.2 rounded text-[9px]">
-                      원래 글 ❌
-                    </span>
-                    <p className="text-slate-700 leading-snug font-medium break-keep line-through decoration-rose-400">
-                      {item.original}
-                    </p>
-                  </div>
-
-                  {/* 다듬은 문장 */}
-                  <div className="flex items-start gap-1.5 text-[10.5px] bg-emerald-50/80 border border-emerald-200/80 p-1.5 rounded-lg">
-                    <span className="shrink-0 bg-emerald-200 text-emerald-800 font-bold px-1.5 py-0.2 rounded text-[9px]">
-                      고친 글 ⭕
-                    </span>
-                    <p className="text-slate-900 leading-snug font-bold break-keep">
-                      {item.corrected}
-                    </p>
-                  </div>
-
-                  {/* 선생님의 친절한 조언 */}
-                  {item.teacherTip && (
-                    <div className="bg-amber-50/80 border-l-2 border-amber-400 p-1.5 rounded-r-lg text-[10px] text-amber-950 flex items-start gap-1.5 leading-snug">
-                      <Lightbulb className="w-3 h-3 text-amber-500 shrink-0 mt-0.5" />
-                      <div className="break-keep">
-                        <strong className="text-amber-800">우현글쌤 조언:</strong> {item.teacherTip}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+              {sentenceCorrections.map((item, idx) => <RevisionCard key={idx} item={item} print />)}
             </div>
           </div>
 
         </div>
 
-        {/* [2쪽] 완성된 모범 글 & 200자 원고지 연습 (새 페이지로 시작) */}
+        {/* [2쪽] 내가 쓴 글 & 200자 원고지 연습 (새 페이지로 시작) */}
         <div className="print-page-break break-before-page pt-3">
           
           {/* 2쪽 상단 헤더 */}
           <div className="border-b-2 border-slate-900 pb-2 mb-3.5 flex justify-between items-end">
             <div>
               <span className="text-[10px] font-bold text-indigo-800 bg-indigo-100 px-2 py-0.5 rounded border border-indigo-300">
-                우현글쌤 7대 기준 최종 완성본{includeWongojiInPrint ? ' & 원고지' : ''}
+                내 목소리로 쓴 글{includeWongojiInPrint ? ' & 원고지' : ''}
               </span>
               <h1 className="text-lg font-black mt-0.5 text-slate-900">
-                [우현글쌤] 완성된 모범 글{includeWongojiInPrint ? ' & 200자 원고지 연습' : ''}
+                [우현글쌤] 내가 쓴 글{includeWongojiInPrint ? ' & 200자 원고지 연습' : ''}
               </h1>
               <p className="text-[11px] text-slate-600">
                 글 제목: {essayTitle ? `『${essayTitle}』` : '제목 없음'} · 학생: {studentName || '학생'}
               </p>
             </div>
             <div className="text-right text-[10.5px] text-slate-500">
-              공백 포함 {finalPolishedEssay.length}자
+              공백 포함 {studentText.length}자
             </div>
           </div>
 
-          {/* 완성된 모범 글 */}
+          {/* 내가 쓴 글 */}
           <div className="border-2 border-indigo-200 rounded-2xl p-3.5 bg-indigo-50/20 mb-4 shadow-xs">
             <div className="flex items-center justify-between border-b border-indigo-100 pb-2 mb-2">
               <h2 className="font-bold text-xs text-indigo-950 flex items-center gap-1.5">
-                <span>✨ 7대 기준으로 매끄럽게 완성된 모범 글</span>
+                <span>✨ 내 원문 또는 내가 직접 고친 글</span>
               </h2>
               <span className="text-[10px] text-indigo-600 font-semibold">
-                단정하고 바른 표현으로 다듬어진 최종 완성 글입니다
+                질문과 힌트를 참고해 내 목소리로 고쳐 보세요
               </span>
             </div>
             <div className="text-[12px] text-slate-900 leading-loose font-medium whitespace-pre-line break-keep">
-              {finalPolishedEssay}
+              {studentText}
             </div>
           </div>
 
@@ -837,7 +776,7 @@ export default function FeedbackPanel({
                   📝 원고지 바른 글쓰기 연습 (총 {wongojiRows.length}줄 · {totalWongojiCells}칸)
                 </h3>
                 <p className="text-[10px] text-slate-500 mt-0.5">
-                  모범 글의 띄어쓰기(∨)와 문장 부호를 보면서 원고지에 바르게 쓰는 연습을 해보세요.
+                  내가 쓴 글을 살펴보고 빈 공책에 스스로 고쳐 써 보세요. 원문에는 오류가 남아 있을 수 있어요.
                 </p>
               </div>
               

@@ -833,19 +833,19 @@ export default function InputPanel({
             🎯 1. 주술 호응
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
-            🔄 2. 반복 줄이기
+            🔄 2. 반복의 쓰임
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
-            💬 3. 글말(문어체)
+            💬 3. 나다운 말투
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
-            🔍 4. 주어/목적어
+            🔍 4. 뜻의 전달
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
             💡 5. 맞춤법 12선
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
-            ✂️ 6. 긴문장 자르기
+            ✂️ 6. 문장 호흡
           </div>
           <div className="bg-amber-50/70 border border-amber-200/60 p-2 rounded-xl text-center">
             ✏️ 7. 띄어쓰기

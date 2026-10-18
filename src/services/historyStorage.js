@@ -71,7 +71,10 @@ export async function saveHistoryItem(item) {
       const store = tx.objectStore(STORE_NAME);
       const request = store.put(record);
 
-      request.onsuccess = () => resolve(record);
+      // put 성공 이후 트랜잭션이 취소될 수도 있으므로 실제 커밋까지 기다린다.
+      tx.oncomplete = () => { db.close(); resolve(record); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('저장 트랜잭션이 취소되었습니다.')); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
       request.onerror = () => reject(request.error);
     });
   } catch (err) {

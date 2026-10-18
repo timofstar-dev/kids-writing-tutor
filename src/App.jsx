@@ -7,6 +7,7 @@ import ApiKeyModal from './components/ApiKeyModal';
 import HistoryModal from './components/HistoryModal';
 import PdfOcrModal from './components/PdfOcrModal';
 import StudentManagementModal from './components/StudentManagementModal';
+import { normalizeFeedback } from './services/feedbackPolicy';
 import { evaluateKidsEssay } from './services/aiService';
 import { getAllHistory, saveHistoryItem, deleteHistoryItem, clearAllHistory } from './services/historyStorage';
 import { getStudents } from './services/studentStorage';
@@ -167,7 +168,7 @@ export default function App() {
     setStudentName(item.studentName || '');
     setSelectedGrade(item.grade || '초등 3~4학년');
     setEssayText(item.essayText || '');
-    setFeedback(item.feedback || null);
+    setFeedback(item.feedback ? { ...normalizeFeedback(item.feedback, item.essayText || ''), ...(typeof item.feedback.studentRevision === 'string' ? { studentRevision: item.feedback.studentRevision } : {}) } : null);
     setEvalError('');
     setSaveSuccessMsg(`'${item.title || '선택한 글'}' 기록을 성공적으로 불러왔습니다.`);
     setTimeout(() => setSaveSuccessMsg(''), 3000);
@@ -213,6 +214,20 @@ export default function App() {
       await loadHistoryList();
       throw err;
     }
+  };
+
+  const handleSaveRevision = async (studentRevision) => {
+    if (!feedback) return;
+    const updatedFeedback = { ...feedback, studentRevision };
+    const existing = historyList.find(item => item.id === currentHistoryId);
+    const saved = await saveHistoryItem({
+      ...existing, id: currentHistoryId || undefined,
+      title: essayTitle.trim() || '내 목소리로 쓴 글', studentName, grade: selectedGrade,
+      essayText: feedback.originalEssay ?? essayText, feedback: updatedFeedback,
+    });
+    setCurrentHistoryId(saved.id);
+    setFeedback(updatedFeedback);
+    await loadHistoryList();
   };
 
   // 첨삭 완료 및 초기 화면 복귀
@@ -325,11 +340,12 @@ export default function App() {
             <FeedbackPanel
               feedback={feedback}
               selectedGrade={selectedGrade}
-              originalText={essayText}
+              originalText={feedback.originalEssay ?? essayText}
               studentName={studentName}
               essayTitle={essayTitle}
               onOpenRulesModal={() => setIsRulesModalOpen(true)}
               onComplete={handleComplete}
+              onSaveRevision={handleSaveRevision}
             />
           </section>
         )}
