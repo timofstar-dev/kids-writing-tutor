@@ -48,12 +48,13 @@ it('원글 교정 부호는 요청한 필수 예시만 표시하고 선택 표�
   expect(container.textContent).toContain('근데 짱 신났다!');
   expect(container.textContent).not.toContain('AI 대필');
 });
-it('저장한 학생 수정본만 복사하고 오류 없는 글도 렌더링한다', () => {
+it('저장한 학생 수정본만 복사하고 오류 없는 글도 렌더링한다', async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
   render(<FeedbackPanel feedback={{ ...normalizeFeedback({}, originalText), studentRevision: '내가 고친 글' }} originalText={originalText} />);
   fireEvent.click(screen.getByRole('button', { name: '내 글 복사' }));
   expect(copy).toHaveBeenCalledWith('내가 고친 글');
+  await screen.findByText('복사 완료!');
   expect(screen.getByText(/선택한 항목에 제안이 없어요/)).toBeTruthy();
 });
 it('저장 실패 시 입력 글을 유지하고 실패를 알린다', async () => {
@@ -73,4 +74,31 @@ it('다른 보관 기록을 불러오면 이전 학생의 미저장 입력을 �
   fireEvent.change(screen.getByLabelText('내가 직접 고친 글'), { target: { value: '첫 번째 학생의 수정' } });
   rerender(<FeedbackPanel feedback={normalizeFeedback({}, '다른 아이의 원문')} originalText="다른 아이의 원문" />);
   expect(screen.getByLabelText('내가 직접 고친 글').value).toBe('다른 아이의 원문');
+});
+
+it('미저장 수정본이 있으면 복사와 인쇄를 막고 저장본이 바뀌면 다시 허용한다', async () => {
+  const copy = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  const { rerender } = render(<FeedbackPanel feedback={feedback} originalText={originalText} onSaveRevision={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('내가 직접 고친 글'), { target: { value: '직접 고친 글' } });
+
+  const copyButton = screen.getByRole('button', { name: '내 글 복사' });
+  const printButton = screen.getByRole('button', { name: '학습지 인쇄' });
+  expect(copyButton.disabled).toBe(true);
+  expect(printButton.disabled).toBe(true);
+  expect(screen.getByText(/복사·인쇄하려면 먼저/)).toBeTruthy();
+  fireEvent.click(copyButton);
+  fireEvent.click(printButton);
+  expect(copy).not.toHaveBeenCalled();
+  expect(print).not.toHaveBeenCalled();
+
+  rerender(<FeedbackPanel feedback={{ ...feedback, studentRevision: '직접 고친 글' }} originalText={originalText} onSaveRevision={vi.fn()} />);
+  expect(copyButton.disabled).toBe(false);
+  expect(printButton.disabled).toBe(false);
+  fireEvent.click(copyButton);
+  expect(copy).toHaveBeenCalledWith('직접 고친 글');
+  await screen.findByText('복사 완료!');
+  fireEvent.click(printButton);
+  expect(print).toHaveBeenCalledTimes(1);
 });
