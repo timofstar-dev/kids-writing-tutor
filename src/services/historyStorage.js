@@ -138,30 +138,52 @@ export async function exportHistoryBackup() {
   URL.revokeObjectURL(url);
 }
 
+function isBackupRecord(item) {
+  return Boolean(item && typeof item === 'object' && !Array.isArray(item)
+    && typeof item.id === 'string' && item.id.trim()
+    && typeof item.essayText === 'string'
+    && ['title', 'studentName', 'grade', 'createdAt', 'updatedAt'].every(
+      key => item[key] == null || typeof item[key] === 'string'
+    )
+    && (item.feedback == null || (typeof item.feedback === 'object' && !Array.isArray(item.feedback))));
+}
+
 /**
- * JSON 백업 파일에서 복원하기
+ * JSON 백업 파일에서 없는 기록만 복원한다. 동일 ID의 기기 기록은 보존한다.
  */
 export async function importHistoryBackup(jsonString) {
+  let db;
   try {
     const items = JSON.parse(jsonString);
     if (!Array.isArray(items)) throw new Error('유효하지 않은 백업 데이터 형식입니다.');
 
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
+    const valid = items.filter(isBackupRecord);
+    const result = { added: 0, duplicates: 0, invalid: items.length - valid.length };
+    if (valid.length === 0) return result;
 
-    for (const item of items) {
-      if (item && item.id) {
-        store.put(item);
+    db = await openDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error || new Error('백업 복원 트랜잭션이 취소되었습니다.'));
+
+      for (const item of valid) {
+        // add는 현재 기기 또는 같은 파일에 동일한 키가 있어도 덮어쓰지 않는다.
+        const request = store.add(item);
+        request.onsuccess = () => { result.added += 1; };
+        request.onerror = (event) => {
+          if (request.error?.name !== 'ConstraintError') return; // 다른 오류는 전체 쓰기 취소
+          event.preventDefault();
+          event.stopPropagation();
+          result.duplicates += 1;
+        };
       }
-    }
-
-    return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(items.length);
-      tx.onerror = () => reject(tx.error);
     });
   } catch (err) {
     console.error('백업 복원 오류:', err);
     throw err;
+  } finally {
+    db?.close();
   }
 }
