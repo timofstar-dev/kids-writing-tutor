@@ -34,6 +34,7 @@ export default function HistoryModal({
   const [gradeFilter, setGradeFilter] = useState('전체');
   const [studentNameFilter, setStudentNameFilter] = useState('전체');
   const [actionSuccessMsg, setActionSuccessMsg] = useState('');
+  const [restoreResult, setRestoreResult] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [isDeletingId, setIsDeletingId] = useState(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -52,20 +53,22 @@ export default function HistoryModal({
   const handleFileImport = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const jsonStr = event.target?.result;
-        const count = await importHistoryBackup(jsonStr);
-        await onRefreshHistory();
-        showToast(`${count}개의 첨삭 기록을 성공적으로 복원했습니다!`);
-      } catch (err) {
-        alert('백업 파일을 복원하는 중 오류가 발생했습니다: ' + err.message);
-      }
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    setRestoreResult(null);
+
+    let result;
+    try {
+      result = await importHistoryBackup(await file.text());
+    } catch (err) {
+      alert('백업 파일을 복원하는 중 오류가 발생했습니다: ' + err.message);
+      return;
+    }
+    setRestoreResult(result);
+    try {
+      await onRefreshHistory();
+    } catch {
+      alert('복원은 완료했지만 목록을 새로 고치지 못했습니다. 보관함을 다시 열어 확인해 주세요.');
+    }
   };
 
   // 필터링된 기록
@@ -165,6 +168,13 @@ export default function HistoryModal({
           <div className="bg-emerald-50 text-emerald-800 px-4 py-2 border-b border-emerald-200 text-xs font-bold flex items-center gap-1.5 animate-in fade-in shrink-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{actionSuccessMsg}</span>
+          </div>
+        )}
+
+        {restoreResult && (
+          <div role="status" className="bg-slate-100 text-slate-800 px-4 py-2 border-b border-slate-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span>새 기록 {restoreResult.added}건 추가 · 같은 ID {restoreResult.duplicates}건 건너뜀 · 형식 오류 {restoreResult.invalid}건 제외. 이 기기의 기존 기록은 바뀌지 않았어요.</span>
+            <button type="button" className="underline" onClick={() => setRestoreResult(null)}>복원 안내 닫기</button>
           </div>
         )}
 
@@ -366,7 +376,7 @@ export default function HistoryModal({
             <button
               onClick={() => fileInputRef.current?.click()}
               className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors"
-              title="이전에 백업해둔 .json 파일을 불러와 기록을 복원합니다"
+              title="백업에서 새 기록만 추가합니다. 이 기기의 기존 기록은 바뀌지 않습니다."
             >
               <Upload className="w-3.5 h-3.5 text-slate-500" />
               <span>백업 복원하기</span>

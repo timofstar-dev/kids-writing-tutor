@@ -66,13 +66,24 @@ export default function FeedbackPanel({
     sentenceCorrections = []
   } = normalizeFeedback(feedback, originalText);
   const studentText = getStudentText(feedback, originalText);
+  const hasUnsavedRevision = revisionDraft !== studentText;
+  const outputBlocked = isSavingRevision || hasUnsavedRevision;
   const requiredCorrections = getRequiredCorrections({ sentenceCorrections });
 
   // 클립보드 복사
-  const handleCopyClean = () => {
-    navigator.clipboard.writeText(studentText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyClean = async () => {
+    if (outputBlocked) return;
+    try {
+      await navigator.clipboard.writeText(studentText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setSaveMessage('복사하지 못했어요. 저장한 글을 직접 선택해 복사해 주세요.');
+    }
+  };
+
+  const handlePrint = () => {
+    if (!outputBlocked) window.print();
   };
 
   // 7대 항목 한글 레이블 및 아이콘 매핑
@@ -518,7 +529,9 @@ export default function FeedbackPanel({
 
             <button
               onClick={handleCopyClean}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
+              disabled={outputBlocked}
+              aria-describedby={outputBlocked ? 'revision-output-warning' : undefined}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors disabled:opacity-50"
               title="저장한 내 글 복사"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -526,14 +539,22 @@ export default function FeedbackPanel({
             </button>
 
             <button
-              onClick={() => window.print()}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-all shadow-xs"
+              onClick={handlePrint}
+              disabled={outputBlocked}
+              aria-describedby={outputBlocked ? 'revision-output-warning' : undefined}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-all shadow-xs disabled:opacity-50"
             >
               <Printer className="w-3.5 h-3.5 text-slate-300" />
               <span>학습지 인쇄</span>
             </button>
           </div>
         </div>
+
+        {outputBlocked && (
+          <p id="revision-output-warning" role="status" className="text-sm font-semibold text-amber-800 px-3 pb-2">
+            {isSavingRevision ? '수정본을 저장하고 있어요.' : '복사·인쇄하려면 먼저 [내 수정본 저장]을 눌러 주세요.'}
+          </p>
+        )}
 
         {/* 탭 0: 원글 교정 부호(수정 기호) 첨삭 뷰어 */}
         {activeViewTab === 'proofread' && (
@@ -611,12 +632,12 @@ export default function FeedbackPanel({
       <div className="flex justify-center pt-4 pb-8 no-print">
         <button
           onClick={onComplete}
-          disabled={isSavingRevision || revisionDraft !== studentText}
+          disabled={outputBlocked}
           className="group relative inline-flex items-center justify-center gap-2 px-8 py-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-full text-base sm:text-lg font-black transition-all hover:scale-105 hover:shadow-xl shadow-md overflow-hidden"
         >
           <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out rounded-full" />
           <CheckCircle2 className="w-6 h-6 relative z-10" />
-          <span className="relative z-10">{revisionDraft !== studentText ? '내 수정본을 저장한 뒤 완료해요' : '첨삭 완료하고 처음으로 가기'}</span>
+          <span className="relative z-10">{hasUnsavedRevision ? '내 수정본을 저장한 뒤 완료해요' : '첨삭 완료하고 처음으로 가기'}</span>
         </button>
       </div>
 
