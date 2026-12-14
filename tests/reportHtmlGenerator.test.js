@@ -27,3 +27,12 @@ it('학생의 글과 모델 질문에 있는 HTML은 실행 가능한 태그가 
   expect(html).toContain('&lt;script&gt;');
   expect(html).toContain('&lt;img src=x');
 });
+it('인쇄 보고서의 기본 힌트와 이유에 필수 교정의 정답이 드러나지 않는다', () => {
+  const html = renderReport({ essayText: '나는 의사가 돼고 싶다. 할수 있다.', feedback: { sentenceCorrections: [
+    { ...grammarCard, reason: '되고가 정답이에요.', hint: '되고라고 써요.' },
+    { ...grammarCard, original: '할수', corrected: '할 수', category: '띄어쓰기', reason: '할 수라고 써요.', hint: '할 수가 맞아요.' },
+  ], overallPraise: '의사가 되고 싶군요.', keyAdvice: '할 수라고 쓰세요.' } });
+  expect(html).not.toContain('되고');
+  expect(html).not.toContain('할 수');
+  expect(html).toContain('생각해 볼 질문');
+});

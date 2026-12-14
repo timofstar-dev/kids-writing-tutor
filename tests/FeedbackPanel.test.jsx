@@ -13,10 +13,14 @@ const feedback = normalizeFeedback({ sentenceCorrections: [grammarCard, { origin
 it('필수/선택 표시, 질문 우선, 필수 예시를 선택해서 열기', () => {
   const { container } = render(<RevisionCard item={feedback.sentenceCorrections[0]} />);
   expect(container.textContent).toContain('필수 문법 교정');
-  expect(container.textContent).toContain(grammarCard.question);
+  expect(container.textContent).toContain('생각해 볼 질문:');
+  expect(container.textContent).not.toContain('되고');
+  expect(container.textContent).not.toContain('문법 설명:');
   expect(container.textContent).not.toContain('최소 수정 예시');
   fireEvent.click(screen.getByRole('button', { name: '먼저 고쳐본 뒤 교정 예시 보기' }));
   expect(container.textContent).toContain('최소 수정 예시: 되고');
+  expect(container.textContent).toContain("어미 '-고'");
+  expect(container.textContent).not.toContain("어미 '-어'가 붙은 형태");
   fireEvent.click(screen.getByRole('button', { name: '교정 예시 접기' }));
   expect(container.textContent).not.toContain('최소 수정 예시');
 });

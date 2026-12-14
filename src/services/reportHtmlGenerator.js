@@ -457,7 +457,7 @@ export function openRecordInNewWindow(item) {
               <span class="diff-tag corr">생각해 볼 질문</span>
               <span>${c.question}</span>
             </div>
-            <div class="tip-box">💡 힌트: ${c.hint}<br>이유: ${c.reason}</div><p style="border-bottom:1px solid #cbd5e1;padding:18px 0;">내가 고쳐 쓸 문장:</p>
+            <div class="tip-box">💡 힌트: ${c.hint}${c.kind !== 'required' ? `<br>이유: ${c.reason}` : ''}</div><p style="border-bottom:1px solid #cbd5e1;padding:18px 0;">내가 고쳐 쓸 문장:</p>
           </div>
         `).join('')}
       </div>

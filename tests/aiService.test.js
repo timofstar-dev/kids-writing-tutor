@@ -29,6 +29,14 @@ describe('AI 서비스 연결 계약 (실제 모델 판단 검증과 별개)', (
   it('마크다운 응답과 후행 쉼표를 처리한다', () => {
     expect(parseAiJsonResponse('```json\n{"sentenceCorrections":[],}\n```')).toEqual({ sentenceCorrections: [] });
   });
+  it('실제 서비스 경로에서 누락된 띄어쓰기와 부정확한 해설을 보완한다', async () => {
+    generateContent.mockResolvedValue({ text: JSON.stringify({ sentenceCorrections: [{ ...grammarCard, reason: "'-어'가 붙어서 되고예요.", hint: '되고로 쓰세요.' }], score7: { spacing: { status: '좋아요' } } }) });
+    const result = await evaluateKidsEssay({ apiKey: 'test', essayText: '나는 의사가 돼고 싶다. 할수 있다.' });
+    expect(result.sentenceCorrections.map(card => card.corrected)).toEqual(['되고', '할 수']);
+    expect(result.score7.spacing.status).toBe('주의');
+    expect(result.sentenceCorrections[0].hint).not.toContain('되고');
+    expect(result.sentenceCorrections[0].reason).toContain("어미 '-고'");
+  });
   it('OCR은 원문 그대로 옮기는 기존 경로를 유지한다', async () => {
     generateContent.mockResolvedValue({ text: ' 짱 신났다! ' });
     expect(await extractTextFromImage({ apiKey: 'test', base64Image: 'data:image/png;base64,AAAA', mimeType: 'image/png' })).toBe('짱 신났다!');

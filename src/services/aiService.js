@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { buildEssayPrompt } from './essayPrompt.js';
 import { normalizeFeedback } from './feedbackPolicy.js';
+import { reconcileVerifiedGrammar } from './grammarReview.js';
 
 /**
  * 7대 핵심 첨삭 기준:
@@ -117,7 +118,8 @@ export async function evaluateKidsEssay({ apiKey, essayText, grade = '초등 전
       const rawText = response.text;
       const result = parseAiJsonResponse(rawText);
 
-      return normalizeFeedback(result, essayText);
+      const reviewed = reconcileVerifiedGrammar(normalizeFeedback(result, essayText), essayText);
+      return normalizeFeedback(reviewed, essayText);
 
     } catch (err) {
       lastError = err;

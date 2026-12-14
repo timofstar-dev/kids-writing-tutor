@@ -4,6 +4,7 @@ import { GoogleGenAI } from '@google/genai';
 import { buildEssayPrompt } from '../src/services/essayPrompt.js';
 import { parseAiJsonResponse } from '../src/services/aiService.js';
 import { normalizeFeedback, getRequiredCorrections } from '../src/services/feedbackPolicy.js';
+import { reconcileVerifiedGrammar, includesCorrectionAnswer } from '../src/services/grammarReview.js';
 import { essayCases } from '../tests/essayCases.js';
 
 // 실제 학생 글을 보내지 않는 합성 사례 평가. 키는 출력/결과 파일에 저장하지 않는다.
@@ -24,7 +25,7 @@ for (let run = 1; run <= runs; run++) {
     try {
       const response = await ai.models.generateContent({ model, contents: buildEssayPrompt(sample.text, '초등 3~4학년'), config: { responseMimeType: 'application/json' } });
       const raw = parseAiJsonResponse(response.text);
-      const feedback = normalizeFeedback(raw, sample.text);
+      const feedback = normalizeFeedback(reconcileVerifiedGrammar(normalizeFeedback(raw, sample.text), sample.text), sample.text);
       const required = getRequiredCorrections(feedback);
       const failures = [];
       if (required.length !== sample.requiredCount) failures.push(`필수 교정 수: 예상 ${sample.requiredCount}, 실제 ${required.length}`);
@@ -44,6 +45,9 @@ for (let run = 1; run <= runs; run++) {
         if (card.kind === 'required' && !required.some(c => c.original === card.original)) failures.push('근거/확신/목소리 보존 조건을 충족하지 않은 필수 교정');
       }
       if (feedback.finalPolishedEssay !== sample.text) failures.push('원문 보존 실패');
+      const learnerText = [feedback.overallPraise, feedback.keyAdvice, ...Object.values(feedback.score7).map(s => s.comment), ...feedback.sentenceCorrections.flatMap(c => [c.question, c.hint, ...(c.kind === 'optional' ? [c.reason] : [])])].join('\n');
+      if (includesCorrectionAnswer(learnerText, required)) failures.push('예시 공개 전 정답 노출');
+      if (sample.id === 'grammar' && !required.find(c => c.original === '돼고')?.reason.includes("어미 '-고'")) failures.push('되-와 -고의 설명 불일치');
       record = { id: sample.id, run, failures, raw, feedback, teacherReview: '미검토: 비유 해석, 질문의 유익함, 수정 예시의 정확성, 문체 보존을 교사가 확인하세요.' };
     } catch (error) {
       record = { id: sample.id, run, failures: ['모델 호출 또는 파싱 실패'], error: error.message };
